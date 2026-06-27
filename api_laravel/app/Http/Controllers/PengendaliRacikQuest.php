@@ -181,6 +181,8 @@ class PengendaliRacikQuest extends Controller
         return response()->json([
             'jumlah_siswa' => $siswa->count(),
             'jumlah_misi_dikerjakan' => Nilai::count(),
+            'jumlah_level' => Tingkat::count(),
+            'jumlah_badge' => Badge::count(),
             'siswa' => $siswa,
         ]);
     }

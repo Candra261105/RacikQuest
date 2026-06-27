@@ -22,14 +22,33 @@ class DatabaseSeeder extends Seeder
     {
         User::updateOrCreate(['email' => 'siswa@racikquest.test'], [
             'name' => 'Fateh Siswa',
+            'nipd' => '1234567890',
+            'nisn' => '0987654321',
             'password' => Hash::make('password'),
             'role' => 'siswa',
         ]);
 
         User::updateOrCreate(['email' => 'admin@racikquest.test'], [
             'name' => 'Bu Guru Rina',
+            'nipd' => null,
             'password' => Hash::make('password'),
             'role' => 'admin',
+        ]);
+
+        User::updateOrCreate(['email' => 'siswa2@racikquest.test'], [
+            'name' => 'Aulia Ramadhani',
+            'nipd' => '1234567891',
+            'nisn' => '0987654322',
+            'password' => Hash::make('password'),
+            'role' => 'siswa',
+        ]);
+
+        User::updateOrCreate(['email' => 'siswa3@racikquest.test'], [
+            'name' => 'Bima Sakti',
+            'nipd' => '1234567892',
+            'nisn' => '0987654323',
+            'password' => Hash::make('password'),
+            'role' => 'siswa',
         ]);
 
         foreach ([
