@@ -120,7 +120,7 @@ flutter run -d chrome --web-port=8081 --dart-define=ALAMAT_API=http://127.0.0.1:
 
 ```bash
 # api_laravel
-php artisan test        # 14 tes, 75 assertion
+php artisan test        # 13 tes, 75 assertion
 ./vendor/bin/pint --test
 
 # aplikasi_flutter
