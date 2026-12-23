@@ -15,34 +15,6 @@ use Illuminate\Support\Facades\Hash;
 
 class PengendaliAdmin extends Controller
 {
-    public function loginSiswa(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'nipd' => ['required', 'string'],
-        ]);
-
-        $pengguna = User::where('nipd', $data['nipd'])->where('role', 'siswa')->first();
-
-        if (!$pengguna) {
-            return response()->json(['pesan' => 'NIPD tidak ditemukan.'], 404);
-        }
-
-        return response()->json([
-            'pesan' => 'Login berhasil.',
-            'pengguna' => [
-                'id' => $pengguna->id,
-                'nama' => $pengguna->name,
-                'nipd' => $pengguna->nipd,
-                'email' => $pengguna->email,
-                'role' => $pengguna->role,
-                'total_skor' => (int) Nilai::where('user_id', $pengguna->id)->sum('total_score'),
-                'badge' => Badge::where('minimum_score', '<=', (int) Nilai::where('user_id', $pengguna->id)->sum('total_score'))
-                    ->orderByDesc('minimum_score')->value('nama_badge') ?? 'Racik Pemula',
-                'level_terakhir' => (fn() => ($n = Nilai::with('misi.tingkat')->where('user_id', $pengguna->id)->latest()->first()) ? $n->misi->tingkat->nama_level : 'Belum mulai')(),
-            ],
-        ]);
-    }
-
     public function daftarLevel(): JsonResponse
     {
         return response()->json(Tingkat::withCount('misi')->orderBy('id')->get());
@@ -164,7 +136,7 @@ class PengendaliAdmin extends Controller
 
         $existingIds = [];
         foreach ($data['opsi'] as $item) {
-            if (!empty($item['id'])) {
+            if (! empty($item['id'])) {
                 $opsi = OpsiMisi::find($item['id']);
                 if ($opsi && $opsi->mission_id === $misi->id) {
                     $opsi->update([
@@ -173,6 +145,7 @@ class PengendaliAdmin extends Controller
                         'urutan_benar' => $item['urutan_benar'] ?? null,
                     ]);
                     $existingIds[] = $opsi->id;
+
                     continue;
                 }
             }
@@ -208,7 +181,7 @@ class PengendaliAdmin extends Controller
             ->withSum('nilai as total_skor', 'total_score')
             ->orderBy('name')
             ->get()
-            ->map(fn(User $p) => [
+            ->map(fn (User $p) => [
                 'id' => $p->id,
                 'name' => $p->name,
                 'email' => $p->email,
@@ -248,6 +221,7 @@ class PengendaliAdmin extends Controller
     public function detailSiswa(int $id): JsonResponse
     {
         $siswa = User::withSum('nilai as total_skor', 'total_score')->findOrFail($id);
+
         return response()->json([
             'id' => $siswa->id,
             'name' => $siswa->name,
@@ -265,8 +239,8 @@ class PengendaliAdmin extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email,' . $id],
-            'nipd' => ['required', 'string', 'max:50', 'unique:users,nipd,' . $id],
+            'email' => ['required', 'email', 'unique:users,email,'.$id],
+            'nipd' => ['required', 'string', 'max:50', 'unique:users,nipd,'.$id],
             'nisn' => ['nullable', 'string', 'max:50'],
             'password' => ['nullable', 'string', 'min:6'],
         ]);
@@ -278,7 +252,7 @@ class PengendaliAdmin extends Controller
             'nisn' => $data['nisn'] ?? null,
         ];
 
-        if (!empty($data['password'])) {
+        if (! empty($data['password'])) {
             $updateData['password'] = Hash::make($data['password']);
         }
 

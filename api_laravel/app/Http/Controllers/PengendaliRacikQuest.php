@@ -11,38 +11,61 @@ use App\Models\Tingkat;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Database\Seeders\DatabaseSeeder;
 
 class PengendaliRacikQuest extends Controller
 {
     public function login(Request $request): JsonResponse
     {
+        return $this->authenticate($request, 'email');
+    }
+
+    public function loginSiswa(Request $request): JsonResponse
+    {
+        return $this->authenticate($request, 'nipd');
+    }
+
+    private function authenticate(Request $request, string $field): JsonResponse
+    {
         $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+            $field => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'max:72'],
         ]);
 
-        $pengguna = User::where('email', $data['email'])->first();
+        $pengguna = User::where($field, $data[$field])->first();
 
-        if (! $pengguna || ! Hash::check($data['password'], $pengguna->password)) {
-            return response()->json(['pesan' => 'Email atau kata sandi salah.'], 401);
+        if (! $pengguna || ($field === 'nipd' && $pengguna->role !== 'siswa')
+            || ! Hash::check($data['password'], $pengguna->password)) {
+            return response()->json(['pesan' => 'Identitas atau kata sandi salah.'], 401);
         }
 
         return response()->json([
             'pesan' => 'Login berhasil.',
+            'token' => $pengguna->createToken('racikquest', ['*'], now()->addDays(7))->plainTextToken,
             'pengguna' => $this->ringkasanPengguna($pengguna),
         ]);
     }
 
+    public function logout(Request $request): JsonResponse
+    {
+        $request->user()->currentAccessToken()?->delete();
+
+        return response()->json(['pesan' => 'Sesi telah diakhiri.']);
+    }
+
     public function dashboardSiswa(int $userId): JsonResponse
     {
+        abort_unless($userId === auth()->id(), 404);
         $pengguna = User::findOrFail($userId);
+
         return response()->json($this->ringkasanPengguna($pengguna));
     }
 
     public function progressSiswa(int $userId): JsonResponse
     {
+        abort_unless($userId === auth()->id(), 404);
         $totalMisi = Misi::count();
         $misiSelesai = Nilai::where('user_id', $userId)->distinct('mission_id')->count('mission_id');
         $jawabanBenar = Jawaban::where('user_id', $userId)->where('is_correct', true)->count();
@@ -70,58 +93,75 @@ class PengendaliRacikQuest extends Controller
 
     public function mission(int $id): JsonResponse
     {
-        return response()->json(Misi::with(['tingkat', 'opsi'])->findOrFail($id));
+        $misi = Misi::with(['tingkat', 'opsi'])->findOrFail($id);
+        $misi->opsi->each->makeHidden(['is_correct', 'urutan_benar']);
+        $misi->setRelation('opsi', $misi->opsi->shuffle());
+
+        return response()->json($misi);
+    }
+
+    public function startMission(Request $request, int $id): JsonResponse
+    {
+        Misi::findOrFail($id);
+        $attempt = DB::table('mission_attempts')->insertGetId([
+            'user_id' => $request->user()->id, 'mission_id' => $id, 'started_at' => now(),
+        ]);
+
+        return response()->json(['attempt_id' => $attempt], 201);
     }
 
     public function submitAnswer(Request $request): JsonResponse
     {
+        abort_if($request->has('user_id') && $request->input('user_id') != $request->user()->id, 403);
         $data = $request->validate([
-            'user_id' => ['required', 'exists:users,id'],
+            'user_id' => ['sometimes', 'integer'],
             'mission_id' => ['required', 'exists:missions,id'],
-            'jawaban' => ['required', 'array'],
-            'waktu_pengerjaan' => ['required', 'integer', 'min:0'],
+            'attempt_id' => ['required', 'integer'],
+            'jawaban' => ['present', 'array', 'max:100'],
+            'jawaban.*' => ['required', 'integer', 'distinct'],
         ]);
+
+        $data['user_id'] = auth()->id();
 
         $misi = Misi::with('opsi')->findOrFail($data['mission_id']);
         $jawabanDipilih = array_map('intval', $data['jawaban']);
-        $benar = $this->cekJawaban($misi, $jawabanDipilih);
-        $score = $benar ? 100 : 0;
-        $penalti = $benar ? 0 : 20;
-        $bonusWaktu = $benar && $data['waktu_pengerjaan'] < $misi->timer ? 50 : 0;
-        $totalScore = max(0, $score + $bonusWaktu - $penalti);
-        $status = $totalScore >= 70 ? 'LULUS' : 'BELUM LULUS';
+        abort_if(array_diff($jawabanDipilih, $misi->opsi->pluck('id')->all()) !== [], 422, 'Pilihan bukan milik misi ini.');
 
-        Jawaban::create([
-            'user_id' => $data['user_id'],
-            'mission_id' => $misi->id,
-            'jawaban' => $jawabanDipilih,
-            'is_correct' => $benar,
-            'waktu_pengerjaan' => $data['waktu_pengerjaan'],
-        ]);
+        return DB::transaction(function () use ($data, $misi, $jawabanDipilih) {
+            $attempt = DB::table('mission_attempts')
+                ->where('id', $data['attempt_id'])->where('user_id', $data['user_id'])
+                ->where('mission_id', $misi->id)->first();
+            abort_unless($attempt, 404);
+            $claimed = DB::table('mission_attempts')->where('id', $attempt->id)
+                ->whereNull('completed_at')->update(['completed_at' => now()]);
+            abort_unless($claimed === 1, 409, 'Percobaan sudah dinilai. Mulai ulang misi.');
+            $elapsed = max(0, (int) Carbon::parse($attempt->started_at)->diffInSeconds(now()));
+            $benar = $elapsed <= $misi->timer && $misi->opsi->isNotEmpty()
+                && $this->cekJawaban($misi, $jawabanDipilih);
+            $score = $benar ? 100 : 0;
+            $bonus = $benar && $elapsed < $misi->timer ? 50 : 0;
+            Jawaban::create([
+                'user_id' => $data['user_id'], 'mission_id' => $misi->id,
+                'jawaban' => $jawabanDipilih, 'is_correct' => $benar,
+                'waktu_pengerjaan' => $elapsed,
+            ]);
+            $nilai = Nilai::create([
+                'user_id' => $data['user_id'], 'mission_id' => $misi->id,
+                'score' => $score, 'bonus_waktu' => $bonus, 'penalti' => $benar ? 0 : 20,
+                'total_score' => $score + $bonus, 'status' => $benar ? 'LULUS' : 'BELUM LULUS',
+            ]);
 
-        $nilai = Nilai::create([
-            'user_id' => $data['user_id'],
-            'mission_id' => $misi->id,
-            'score' => $score,
-            'bonus_waktu' => $bonusWaktu,
-            'penalti' => $penalti,
-            'total_score' => $totalScore,
-            'status' => $status,
-        ]);
-
-        $badge = $this->sinkronkanBadge($data['user_id']);
-
-        return response()->json([
-            'pesan' => 'Jawaban berhasil dinilai.',
-            'is_correct' => $benar,
-            'nilai' => $nilai,
-            'badge_aktif' => $badge,
-            'total_skor_siswa' => $this->totalSkor($data['user_id']),
-        ]);
+            return response()->json([
+                'pesan' => 'Jawaban berhasil dinilai.', 'is_correct' => $benar, 'nilai' => $nilai,
+                'badge_aktif' => $this->sinkronkanBadge($data['user_id']),
+                'total_skor_siswa' => $this->totalSkor($data['user_id']),
+            ]);
+        });
     }
 
     public function history(int $userId): JsonResponse
     {
+        abort_unless($userId === auth()->id(), 404);
         $riwayat = Nilai::with(['misi.tingkat'])
             ->where('user_id', $userId)
             ->latest()
@@ -143,8 +183,10 @@ class PengendaliRacikQuest extends Controller
     public function leaderboard(): JsonResponse
     {
         $peringkat = User::where('role', 'siswa')
-            ->withSum('nilai as total_skor', 'total_score')
             ->get()
+            ->each(function (User $siswa) {
+                $siswa->total_skor = $siswa->totalSkor();
+            })
             ->sortByDesc('total_skor')
             ->values()
             ->map(fn (User $siswa, int $index) => [
@@ -166,15 +208,14 @@ class PengendaliRacikQuest extends Controller
     public function adminDashboard(): JsonResponse
     {
         $siswa = User::where('role', 'siswa')
-            ->withSum('nilai as total_skor', 'total_score')
             ->get()
             ->map(fn (User $pengguna) => [
                 'id' => $pengguna->id,
                 'nama_siswa' => $pengguna->name,
                 'email' => $pengguna->email,
-                'total_skor' => (int) ($pengguna->total_skor ?? 0),
-                'badge' => $this->namaBadgeDariSkor((int) ($pengguna->total_skor ?? 0)),
-                'misi_selesai' => Nilai::where('user_id', $pengguna->id)->count(),
+                'total_skor' => $pengguna->totalSkor(),
+                'badge' => $this->namaBadgeDariSkor($pengguna->totalSkor()),
+                'misi_selesai' => Nilai::where('user_id', $pengguna->id)->distinct('mission_id')->count('mission_id'),
                 'level_terakhir' => $this->levelTerakhir($pengguna->id),
             ]);
 
@@ -184,17 +225,6 @@ class PengendaliRacikQuest extends Controller
             'jumlah_level' => Tingkat::count(),
             'jumlah_badge' => Badge::count(),
             'siswa' => $siswa,
-        ]);
-    }
-
-    public function seedDemo(DatabaseSeeder $seeder): JsonResponse
-    {
-        $seeder->run();
-
-        return response()->json([
-            'pesan' => 'Data demo RacikQuest berhasil disinkronkan.',
-            'jumlah_level' => Tingkat::count(),
-            'jumlah_misi' => Misi::count(),
         ]);
     }
 
@@ -241,7 +271,7 @@ class PengendaliRacikQuest extends Controller
 
     private function totalSkor(int $userId): int
     {
-        return (int) Nilai::where('user_id', $userId)->sum('total_score');
+        return User::findOrFail($userId)->totalSkor();
     }
 
     private function namaBadgeDariSkor(int $totalSkor): string

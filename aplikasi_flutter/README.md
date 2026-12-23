@@ -1,17 +1,27 @@
-# racikquest
+# RacikQuest (Flutter)
 
-A new Flutter project.
+Aplikasi klien RacikQuest untuk siswa dan admin/guru. Lihat [README utama](../README.md) untuk fitur, screenshot, aturan skor, dan batasan materi.
 
-## Getting Started
+## Menjalankan
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+flutter run -d chrome --web-port=8081 --dart-define=ALAMAT_API=http://127.0.0.1:8000/api
+```
 
-A few resources to get you started if this is your first Flutter project:
+Untuk Android Emulator:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter run --dart-define=ALAMAT_API=http://10.0.2.2:8000/api
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Alamat API diatur lewat `--dart-define=ALAMAT_API=...` (default `http://127.0.0.1:8000/api`).
+
+## Pengujian
+
+```bash
+flutter analyze --no-fatal-infos
+flutter test
+```
+
+Token Sanctum disimpan di memori proses, sehingga pengguna perlu login ulang setelah aplikasi ditutup.

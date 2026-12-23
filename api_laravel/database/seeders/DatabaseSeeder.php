@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use App\Models\Badge;
 use App\Models\Misi;
 use App\Models\OpsiMisi;
 use App\Models\Tingkat;
+use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -155,6 +155,7 @@ class DatabaseSeeder extends Seeder
                     'is_correct' => true,
                     'urutan_benar' => $index + 1,
                 ]);
+
                 continue;
             }
 

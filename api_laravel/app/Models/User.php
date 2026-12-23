@@ -15,11 +15,17 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, \Laravel\Sanctum\HasApiTokens, Notifiable;
 
     public function nilai()
     {
         return $this->hasMany(Nilai::class, 'user_id');
+    }
+
+    public function totalSkor(): int
+    {
+        return (int) $this->nilai()->selectRaw('MAX(total_score) as terbaik')
+            ->groupBy('mission_id')->pluck('terbaik')->sum();
     }
 
     public function badgeSiswa()

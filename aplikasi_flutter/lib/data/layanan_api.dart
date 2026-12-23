@@ -3,45 +3,42 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class LayananApi {
+  LayananApi({http.Client? client}) : _client = client ?? http.Client();
+  final http.Client _client;
+  static String? _token;
   static const String alamatApi = String.fromEnvironment(
     'ALAMAT_API',
     defaultValue: 'http://127.0.0.1:8000/api',
   );
 
-  Future<dynamic> _ambil(String jalur) async {
-    final tanggapan = await http.get(Uri.parse('$alamatApi$jalur'));
-    return _bacaJson(tanggapan);
+  Future<dynamic> _request(String method, String jalur, [Map<String, dynamic>? data]) async {
+    final request = http.Request(method, Uri.parse('$alamatApi$jalur'));
+    request.headers.addAll({
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (_token != null) 'Authorization': 'Bearer $_token',
+    });
+    if (data != null) request.body = jsonEncode(data);
+    final response = await _client.send(request)
+        .then(http.Response.fromStream).timeout(const Duration(seconds: 20));
+    return _bacaJson(response);
   }
 
-  Future<dynamic> _kirim(String jalur, Map<String, dynamic> data) async {
-    final tanggapan = await http.post(
-      Uri.parse('$alamatApi$jalur'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(data),
-    );
-    return _bacaJson(tanggapan);
-  }
-
-  Future<dynamic> _perbarui(String jalur, Map<String, dynamic> data) async {
-    final tanggapan = await http.put(
-      Uri.parse('$alamatApi$jalur'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(data),
-    );
-    return _bacaJson(tanggapan);
-  }
-
-  Future<dynamic> _hapus(String jalur) async {
-    final tanggapan = await http.delete(
-      Uri.parse('$alamatApi$jalur'),
-      headers: {'Content-Type': 'application/json'},
-    );
-    return _bacaJson(tanggapan);
-  }
+  Future<dynamic> _ambil(String path) => _request('GET', path);
+  Future<dynamic> _kirim(String path, Map<String, dynamic> data) => _request('POST', path, data);
+  Future<dynamic> _perbarui(String path, Map<String, dynamic> data) => _request('PUT', path, data);
+  Future<dynamic> _hapus(String path) => _request('DELETE', path);
 
   dynamic _bacaJson(http.Response tanggapan) {
-    final isi = tanggapan.body.isEmpty ? null : jsonDecode(tanggapan.body);
+    dynamic isi;
+    try {
+      isi = tanggapan.body.isEmpty ? null : jsonDecode(tanggapan.body);
+    } on FormatException {
+      throw Exception('Respons server tidak valid. Coba lagi.');
+    }
     if (tanggapan.statusCode >= 400) {
+      if (tanggapan.statusCode == 401) _token = null;
+      if (tanggapan.statusCode >= 500) throw Exception('Layanan sedang bermasalah. Coba lagi.');
       final pesan = isi is Map
           ? isi['pesan'] ?? isi['message']
           : 'Terjadi kesalahan API';
@@ -51,15 +48,26 @@ class LayananApi {
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    return Map<String, dynamic>.from(
+    _token = null;
+    final result = Map<String, dynamic>.from(
       await _kirim('/login', {'email': email, 'password': password}),
     );
+    _token = result['token'] as String;
+    return result;
   }
 
-  Future<Map<String, dynamic>> loginSiswa(String nipd) async {
-    return Map<String, dynamic>.from(
-      await _kirim('/login-siswa', {'nipd': nipd}),
+  Future<Map<String, dynamic>> loginSiswa(String nipd, String password) async {
+    _token = null;
+    final result = Map<String, dynamic>.from(
+      await _kirim('/login-siswa', {'nipd': nipd, 'password': password}),
     );
+    _token = result['token'] as String;
+    return result;
+  }
+
+  Future<void> logout() async {
+    await _kirim('/logout', {});
+    _token = null;
   }
 
   Future<Map<String, dynamic>> dashboardSiswa(int userId) async =>
@@ -78,12 +86,13 @@ class LayananApi {
       List<dynamic>.from(await _ambil('/leaderboard'));
   Future<Map<String, dynamic>> adminDashboard() async =>
       Map<String, dynamic>.from(await _ambil('/admin/dashboard'));
-  Future<Map<String, dynamic>> seedDemo() async =>
-      Map<String, dynamic>.from(await _kirim('/seed-demo', {}));
+  Future<int> mulaiMisi(int id) async =>
+      (await _kirim('/mission/$id/start', {}))['attempt_id'] as int;
 
   Future<Map<String, dynamic>> submitJawaban({
     required int userId,
     required int missionId,
+    required int attemptId,
     required List<int> jawaban,
     required int waktuPengerjaan,
   }) async {
@@ -91,6 +100,7 @@ class LayananApi {
       await _kirim('/submit-answer', {
         'user_id': userId,
         'mission_id': missionId,
+        'attempt_id': attemptId,
         'jawaban': jawaban,
         'waktu_pengerjaan': waktuPengerjaan,
       }),

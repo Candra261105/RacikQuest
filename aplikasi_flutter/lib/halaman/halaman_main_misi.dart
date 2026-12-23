@@ -28,6 +28,8 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
   late int _sisaDetik;
   Timer? _timer;
   bool _mengirim = false;
+  int? _attemptId;
+  String? _error;
 
   bool get _misiUrutan => widget.misi['tipe_misi'] == 'urutan';
 
@@ -36,6 +38,18 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
     super.initState();
     _urutan = List<dynamic>.from(widget.misi['opsi']);
     _sisaDetik = widget.misi['timer'];
+    _mulai();
+  }
+
+  Future<void> _mulai() async {
+    try {
+      final id = await LayananApi().mulaiMisi(widget.misi['id']);
+      if (!mounted) return;
+      setState(() { _attemptId = id; _error = null; });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Misi belum bisa dimulai. Periksa koneksi.');
+      return;
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_sisaDetik <= 0) {
         _timer?.cancel();
@@ -53,7 +67,7 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
   }
 
   Future<void> _kirimJawaban() async {
-    if (_mengirim) {
+    if (_mengirim || _attemptId == null) {
       return;
     }
     setState(() => _mengirim = true);
@@ -64,12 +78,14 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
       final hasil = await LayananApi().submitJawaban(
         userId: PenggunaAktif.id,
         missionId: widget.misi['id'],
+        attemptId: _attemptId!,
         jawaban: jawaban,
         waktuPengerjaan: (widget.misi['timer'] as int) - _sisaDetik,
       );
       if (!mounted) {
         return;
       }
+      _timer?.cancel();
       _tampilkanHasilSingkat(hasil);
     } catch (e) {
       if (mounted) {
@@ -147,7 +163,16 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
 
   @override
   Widget build(BuildContext context) {
-    final progress = _sisaDetik / (widget.misi['timer'] as int);
+    if (_attemptId == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Menyiapkan misi')),
+        body: Center(child: _error == null
+            ? const CircularProgressIndicator()
+            : TextButton(onPressed: _mulai, child: Text('$_error Coba lagi'))),
+      );
+    }
+    final timer = widget.misi['timer'] as int;
+    final progress = timer <= 0 ? 0.0 : _sisaDetik / timer;
     return Scaffold(
       appBar: AppBar(title: Text(widget.misi['nama_misi'])),
       body: Column(
@@ -164,8 +189,8 @@ class _HalamanMainMisiState extends State<HalamanMainMisi> {
                       Text(
                         'Pertanyaan ${widget.indexMisi + 1} dari ${widget.daftarMisi.length}',
                         style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0B6E68),
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFB94919),
                         ),
                       ),
                     const SizedBox(height: 6),

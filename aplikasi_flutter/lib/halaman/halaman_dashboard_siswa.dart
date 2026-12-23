@@ -27,12 +27,102 @@ class _HalamanDashboardSiswaState extends State<HalamanDashboardSiswa> {
     _progress = _api.progressSiswa(PenggunaAktif.id);
   }
 
-  void _logout() {
+  void _muatUlang() {
+    setState(() {
+      _dashboard = _api.dashboardSiswa(PenggunaAktif.id);
+      _progress = _api.progressSiswa(PenggunaAktif.id);
+    });
+  }
+
+  Future<void> _logout() async {
+    try {
+      await _api.logout();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Logout belum berhasil. Periksa koneksi lalu coba lagi.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     PenggunaAktif.keluar();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const HalamanLogin()),
       (_) => false,
+    );
+  }
+
+  Widget _kepala(Map<String, dynamic> data) => Container(
+    height: 196,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+    child: Stack(fit: StackFit.expand, children: [
+      Image.asset('assets/images/laboratorium.jpg', fit: BoxFit.cover),
+      const ColoredBox(color: Color(0xB3163F3A)),
+      Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('RUANG PRAKTIKUM DIGITAL',
+              style: TextStyle(color: Color(0xFFFFB78E), fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w800)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Halo, ${data['nama']}.',
+                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                const Text('Satu misi lagi untuk memahami alat dan bahan dengan lebih teliti.',
+                  style: TextStyle(color: Color(0xFFE5F1E9), fontSize: 12, height: 1.5)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ]),
+  );
+
+  Widget _progres(Map<String, dynamic> progress) {
+    final persentase = ((progress['persentase'] as num?) ?? 0).clamp(0, 100);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFEFA),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE3DFD2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Progres Belajar',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF193C35))),
+              Text('$persentase%',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFFB94919))),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: persentase / 100,
+              minHeight: 8,
+              backgroundColor: const Color(0xFFE4EEE7),
+              color: const Color(0xFF164D43),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${progress['misi_selesai']} dari ${progress['total_misi']} misi dicoba • Akurasi ${progress['akurasi']}%',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF6D776F)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -42,127 +132,104 @@ class _HalamanDashboardSiswaState extends State<HalamanDashboardSiswa> {
       appBar: AppBar(
         title: const Text('Dashboard Siswa'),
         actions: [
-          IconButton(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-          ),
+          IconButton(onPressed: _logout, icon: const Icon(Icons.logout), tooltip: 'Logout'),
         ],
       ),
       body: FutureBuilder<Map<String, dynamic>>(
         future: _dashboard,
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: TextButton(
+              onPressed: _muatUlang,
+              child: const Text('Data belum termuat. Coba lagi'),
+            ));
+          }
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
           final data = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF13A085), Color(0xFF58C9B9)],
-                  ),
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Halo, ${data['nama']}!',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Selesaikan misi secara beruntun. Benar atau salah, kamu akan lanjut ke pertanyaan berikutnya.',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ],
-                ),
+          return LayoutBuilder(builder: (context, constraints) {
+            final lebar = constraints.maxWidth >= 800;
+            final kartuSkor = [
+              KotakInfo(judul: 'TOTAL SKOR', isi: '${data['total_skor']} poin', ikon: Icons.stars_outlined),
+              KotakInfo(judul: 'BADGE AKTIF', isi: '${data['badge']}', ikon: Icons.workspace_premium_outlined),
+              KotakInfo(judul: 'LEVEL TERAKHIR', isi: '${data['level_terakhir']}', ikon: Icons.flag_outlined),
+            ];
+            final tombolMulai = FilledButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HalamanLevel()),
               ),
-              const SizedBox(height: 12),
-              KotakInfo(
-                judul: 'Total Skor',
-                isi: '${data['total_skor']}',
-                ikon: Icons.stars,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Mulai Misi'),
+            );
+            final tombolRiwayat = OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HalamanRiwayat()),
               ),
-              KotakInfo(
-                judul: 'Badge Aktif',
-                isi: '${data['badge']}',
-                ikon: Icons.workspace_premium,
+              icon: const Icon(Icons.history, size: 18),
+              label: const Text('Riwayat'),
+            );
+            final tombolPeringkat = OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HalamanLeaderboard()),
               ),
-              KotakInfo(
-                judul: 'Level Terakhir',
-                isi: '${data['level_terakhir']}',
-                ikon: Icons.flag,
-              ),
-              FutureBuilder<Map<String, dynamic>>(
-                future: _progress,
-                builder: (context, progressSnapshot) {
-                  if (!progressSnapshot.hasData) {
-                    return const SizedBox.shrink();
-                  }
-                  final progress = progressSnapshot.data!;
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Progres Belajar',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 10),
-                          LinearProgressIndicator(
-                            value: (progress['persentase'] as num) / 100,
-                            minHeight: 10,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${progress['misi_selesai']} dari ${progress['total_misi']} misi dicoba | Akurasi ${progress['akurasi']}%',
-                          ),
-                        ],
+              icon: const Icon(Icons.leaderboard_outlined, size: 18),
+              label: const Text('Peringkat'),
+            );
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(18, 8, 18, lebar ? 32 : 28),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _kepala(data),
+                      const SizedBox(height: 16),
+                      if (lebar)
+                        Row(children: [
+                          for (var i = 0; i < kartuSkor.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 10),
+                            Expanded(child: kartuSkor[i]),
+                          ],
+                        ])
+                      else
+                        ...kartuSkor,
+                      const SizedBox(height: 6),
+                      FutureBuilder<Map<String, dynamic>>(
+                        future: _progress,
+                        builder: (context, progressSnapshot) {
+                          if (!progressSnapshot.hasData) return const SizedBox.shrink();
+                          return _progres(progressSnapshot.data!);
+                        },
                       ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HalamanLevel()),
+                      const SizedBox(height: 20),
+                      if (lebar)
+                        Row(children: [
+                          Expanded(child: tombolMulai),
+                          const SizedBox(width: 10),
+                          Expanded(child: tombolRiwayat),
+                          const SizedBox(width: 10),
+                          Expanded(child: tombolPeringkat),
+                        ])
+                      else ...[
+                        tombolMulai,
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: tombolRiwayat),
+                          const SizedBox(width: 10),
+                          Expanded(child: tombolPeringkat),
+                        ]),
+                      ],
+                    ],
+                  ),
                 ),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Mulai Misi'),
               ),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HalamanRiwayat()),
-                ),
-                icon: const Icon(Icons.history),
-                label: const Text('Riwayat'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HalamanLeaderboard()),
-                ),
-                icon: const Icon(Icons.leaderboard),
-                label: const Text('Leaderboard'),
-              ),
-            ],
-          );
+            );
+          });
         },
       ),
     );

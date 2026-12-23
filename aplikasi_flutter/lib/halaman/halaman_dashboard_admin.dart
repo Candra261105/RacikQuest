@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../data/layanan_api.dart';
 import '../model/pengguna_aktif.dart';
@@ -34,7 +34,18 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
     if (mounted) setState(() => _memuat = false);
   }
 
-  void _logout() {
+  Future<void> _logout() async {
+    try {
+      await _api.logout();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Logout belum berhasil. Periksa koneksi lalu coba lagi.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     PenggunaAktif.keluar();
     Navigator.pushReplacement(
       context,
@@ -73,32 +84,24 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
       child: Column(
         children: [
           DrawerHeader(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF13A085), Color(0xFF0B6E68)],
-              ),
-            ),
+            decoration: const BoxDecoration(color: Color(0xFF164D43)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white24,
-                  child: Icon(Icons.admin_panel_settings, size: 32, color: Colors.white),
-                ),
-                const SizedBox(height: 8),
+                const Icon(Icons.science_outlined, size: 34, color: Color(0xFFFFB78E)),
+                const SizedBox(height: 10),
                 Text(
                   PenggunaAktif.nama,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const Text(
                   'Admin / Guru',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                  style: TextStyle(color: Color(0xFFC9DDD2), fontSize: 13),
                 ),
               ],
             ),
@@ -179,19 +182,19 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
             children: [
               Expanded(
                 child: _buildStatCard(
-                  icon: Icons.people,
+                  icon: Icons.people_outline,
                   label: 'Total Siswa',
-                  value: '',
-                  color: const Color(0xFF13A085),
+                  value: '${_data!['jumlah_siswa']}',
+                  color: const Color(0xFF164D43),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _buildStatCard(
-                  icon: Icons.assignment_turned_in,
-                  label: 'Misi Dikerjakan',
-                  value: '',
-                  color: const Color(0xFF0B6E68),
+                  icon: Icons.assignment_turned_in_outlined,
+                  label: 'Percobaan Misi',
+                  value: '${_data!['jumlah_misi_dikerjakan']}',
+                  color: const Color(0xFFB94919),
                 ),
               ),
             ],
@@ -201,19 +204,19 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
             children: [
               Expanded(
                 child: _buildStatCard(
-                  icon: Icons.layers,
+                  icon: Icons.layers_outlined,
                   label: 'Level',
-                  value: '',
-                  color: const Color(0xFF2196F3),
+                  value: '${_data!['jumlah_level']}',
+                  color: const Color(0xFF164D43),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _buildStatCard(
-                  icon: Icons.emoji_events,
+                  icon: Icons.emoji_events_outlined,
                   label: 'Badge',
-                  value: '',
-                  color: const Color(0xFFFF9800),
+                  value: '${_data!['jumlah_badge']}',
+                  color: const Color(0xFFB94919),
                 ),
               ),
             ],
@@ -236,7 +239,13 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
             ],
           ),
           const SizedBox(height: 8),
-          ...siswa.map((item) => _buildStudentCard(item)),
+          if (siswa.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Text('Belum ada siswa terdaftar.', textAlign: TextAlign.center),
+            )
+          else
+            ...siswa.map((item) => _buildStudentCard(item)),
         ],
       ),
     );
@@ -275,39 +284,33 @@ class _HalamanDashboardAdminState extends State<HalamanDashboardAdmin> {
   }
 
   Widget _buildStudentCard(Map<String, dynamic> item) {
+    final nama = '${item['nama_siswa'] ?? 'Siswa'}';
     return Card(
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFF13A085).withAlpha(30),
+          backgroundColor: const Color(0xFFE4EEE7),
           child: Text(
-            (item['nama_siswa'] as String)[0].toUpperCase(),
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF13A085),
-            ),
+            nama.isNotEmpty ? nama[0].toUpperCase() : '?',
+            style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF164D43)),
           ),
         ),
-        title: Text(
-          item['nama_siswa'],
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: Text(nama, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(
-          'Badge:   |  Level: ',
+          '${item['badge'] ?? 'Racik Pemula'} • ${item['misi_selesai'] ?? 0} misi • ${item['level_terakhir'] ?? 'Belum mulai'}',
         ),
-        isThreeLine: true,
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              '',
+              '${item['total_skor'] ?? 0}',
               style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF13A085),
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFFB94919),
               ),
             ),
-            const Text('poin', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            const Text('poin', style: TextStyle(fontSize: 11, color: Color(0xFF6D776F))),
           ],
         ),
       ),

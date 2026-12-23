@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../data/layanan_api.dart';
 import '../model/pengguna_aktif.dart';
@@ -12,286 +12,168 @@ class HalamanLogin extends StatefulWidget {
   State<HalamanLogin> createState() => _HalamanLoginState();
 }
 
-class _HalamanLoginState extends State<HalamanLogin>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-  final _email = TextEditingController(text: 'admin@racikquest.test');
-  final _password = TextEditingController(text: 'password');
-  final _nipd = TextEditingController();
+class _HalamanLoginState extends State<HalamanLogin> {
+  final _form = GlobalKey<FormState>();
+  final _identitas = TextEditingController();
+  final _password = TextEditingController();
   final _api = LayananApi();
+  bool _siswa = true;
   bool _memuat = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
+  String? _error;
 
   @override
   void dispose() {
-    _tabController.dispose();
-    _email.dispose();
+    _identitas.dispose();
     _password.dispose();
-    _nipd.dispose();
     super.dispose();
   }
 
-  Future<void> _loginAdmin() async {
-    setState(() => _memuat = true);
+  Future<void> _masuk() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() { _memuat = true; _error = null; });
     try {
-      final hasil = await _api.login(_email.text.trim(), _password.text);
+      final hasil = _siswa
+          ? await _api.loginSiswa(_identitas.text.trim(), _password.text)
+          : await _api.login(_identitas.text.trim(), _password.text);
       PenggunaAktif.data = Map<String, dynamic>.from(hasil['pengguna']);
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HalamanDashboardAdmin()),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
-      }
+      Navigator.pushReplacement(context, MaterialPageRoute(
+        builder: (_) => PenggunaAktif.role == 'admin'
+            ? const HalamanDashboardAdmin() : const HalamanDashboardSiswa(),
+      ));
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Belum bisa masuk. Periksa identitas, kata sandi, dan koneksi.');
     } finally {
       if (mounted) setState(() => _memuat = false);
     }
   }
 
-  Future<void> _loginSiswa() async {
-    if (_nipd.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Masukkan NIPD Anda.')),
-      );
-      return;
-    }
-    setState(() => _memuat = true);
-    try {
-      final hasil = await _api.loginSiswa(_nipd.text.trim());
-      PenggunaAktif.data = Map<String, dynamic>.from(hasil['pengguna']);
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HalamanDashboardSiswa()),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
-      }
-    } finally {
-      if (mounted) setState(() => _memuat = false);
-    }
+  Widget _sampul(bool lebar) {
+    final konten = Padding(
+      padding: EdgeInsets.all(lebar ? 40 : 24),
+      child: Column(
+        mainAxisSize: lebar ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.science_outlined, color: Color(0xFFFFA66B), size: 30),
+            SizedBox(width: 10),
+            Text('RacikQuest', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 21)),
+          ]),
+          if (lebar) const Spacer() else const SizedBox(height: 40),
+          Text('Belajar serius.\nMain dengan rasa\npenasaran.',
+            style: TextStyle(fontSize: lebar ? 46 : 26, height: 1.15, color: Colors.white, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 16),
+          const Text('Satu misi kecil, satu langkah lebih terampil.',
+            style: TextStyle(color: Color(0xFFE5F1E9), height: 1.6)),
+          if (lebar) ...[
+            const SizedBox(height: 40),
+            const Divider(color: Colors.white30),
+            const SizedBox(height: 20),
+            const Text('ALAT  /  BAHAN  /  KETELITIAN',
+              style: TextStyle(color: Color(0xFFFFB78E), letterSpacing: 2, fontSize: 11, fontWeight: FontWeight.w800)),
+          ],
+        ],
+      ),
+    );
+    final latar = [
+      Positioned.fill(child: Image.asset('assets/images/laboratorium.jpg', fit: BoxFit.cover)),
+      const Positioned.fill(child: ColoredBox(color: Color(0xBF123C38))),
+    ];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: lebar
+          ? SizedBox(height: 660, child: Stack(children: [latar[0], latar[1], konten]))
+          : Stack(children: [...latar, konten]),
+    );
   }
+
+  Widget _formulir() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+    child: Form(key: _form, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text('LAB BELAJAR DIGITAL', style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w800, color: Color(0xFF9C4A22))),
+      const SizedBox(height: 14),
+      const Text('Siap untuk\nmisi berikutnya?', style: TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      const Text('Masuk ke ruang belajarmu. Progres dan pencapaian tersimpan di akunmu.',
+        style: TextStyle(color: Color(0xFF68736D), height: 1.7)),
+      const SizedBox(height: 28),
+      Row(children: [
+        for (final siswa in [true, false])
+          Expanded(child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: OutlinedButton(
+              onPressed: _memuat ? null : () => setState(() { _siswa = siswa; _identitas.clear(); _password.clear(); _error = null; }),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: _siswa == siswa ? const Color(0xFFDAE9E1) : Colors.transparent,
+              ),
+              child: Text(siswa ? 'Siswa' : 'Guru / Admin'),
+            ),
+          )),
+      ]),
+      const SizedBox(height: 22),
+      TextFormField(
+        controller: _identitas,
+        enabled: !_memuat,
+        keyboardType: _siswa ? TextInputType.text : TextInputType.emailAddress,
+        textInputAction: TextInputAction.next,
+        decoration: InputDecoration(labelText: _siswa ? 'NIPD' : 'Email', prefixIcon: const Icon(Icons.person_outline)),
+        validator: (value) => value == null || value.trim().isEmpty ? 'Identitas wajib diisi.' : null,
+      ),
+      const SizedBox(height: 16),
+      TextFormField(
+        controller: _password,
+        enabled: !_memuat,
+        obscureText: true,
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) { if (!_memuat) _masuk(); },
+        decoration: const InputDecoration(labelText: 'Kata sandi', prefixIcon: Icon(Icons.lock_outline)),
+        validator: (value) => value == null || value.isEmpty ? 'Kata sandi wajib diisi.' : null,
+      ),
+      if (_error != null) Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Text(_error!, style: const TextStyle(color: Color(0xFF9C3027))),
+      ),
+      const SizedBox(height: 24),
+      FilledButton(
+        onPressed: _memuat ? null : _masuk,
+        child: Text(_memuat ? 'Memeriksa akun…' : 'Masuk'),
+      ),
+      const SizedBox(height: 24),
+      const Text('Belum punya akun? Hubungi guru pengampu.',
+        textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF68736D))),
+      const SizedBox(height: 32),
+      const Text('SIMULASI EDUKASI • BUKAN PANDUAN MERACIK OBAT',
+        textAlign: TextAlign.center, style: TextStyle(fontSize: 9, letterSpacing: 1, color: Color(0xFF68736D))),
+    ])),
+  );
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: LayoutBuilder(builder: (context, constraints) {
+      final lebar = constraints.maxWidth >= 850;
+      return SingleChildScrollView(
+        padding: EdgeInsets.all(lebar ? 32 : 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: lebar && constraints.maxHeight > 64
+                ? constraints.maxHeight - 64
+                : 0,
+          ),
+          child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(26),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF13A085), Color(0xFF0B6E68)],
-                      ),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: const Column(
-                      children: [
-                        Icon(
-                          Icons.medication_liquid,
-                          size: 82,
-                          color: Colors.white,
-                        ),
-                        SizedBox(height: 12),
-                        Text(
-                          'RacikQuest',
-                          style: TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Petualangan kuis racik obat dummy untuk belajar alat, bahan, urutan kerja, dan etiket simulasi.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(22),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withAlpha(13),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Column(
-                        children: [
-                          TabBar(
-                            controller: _tabController,
-                            labelColor: Colors.white,
-                            unselectedLabelColor: Colors.grey,
-                            indicator: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF13A085), Color(0xFF0B6E68)],
-                              ),
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            indicatorSize: TabBarIndicatorSize.tab,
-                            dividerColor: Colors.transparent,
-                            tabs: const [
-                              Tab(
-                                icon: Icon(Icons.school),
-                                text: 'Admin / Guru',
-                              ),
-                              Tab(
-                                icon: Icon(Icons.person),
-                                text: 'Siswa',
-                              ),
-                            ],
-                          ),
-                          SizedBox(
-                            height: 260,
-                            child: TabBarView(
-                              controller: _tabController,
-                              children: [
-                                _buildFormAdmin(),
-                                _buildFormSiswa(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Chip(label: Text('Kuis beruntun')),
-                      Chip(label: Text('Badge')),
-                      Chip(label: Text('Leaderboard')),
-                      Chip(label: Text('Riwayat skor')),
-                    ],
-                  ),
-                ],
-              ),
+              constraints: const BoxConstraints(maxWidth: 1160),
+              child: lebar
+                  ? Row(children: [
+                      Expanded(child: _sampul(true)),
+                      const SizedBox(width: 40),
+                      Expanded(child: _formulir()),
+                    ])
+                  : Column(children: [_sampul(false), _formulir()]),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFormAdmin() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _email,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              prefixIcon: Icon(Icons.email_outlined),
-              filled: true,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Kata sandi',
-              prefixIcon: Icon(Icons.lock_outline),
-              filled: true,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _memuat ? null : _loginAdmin,
-            icon: _memuat
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login),
-            label: Text(_memuat ? 'Memeriksa...' : 'Masuk sebagai Admin/Guru'),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Demo: admin@racikquest.test / password',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFormSiswa() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.person_outline, size: 48, color: Color(0xFF13A085)),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _nipd,
-            decoration: const InputDecoration(
-              labelText: 'NIPD',
-              hintText: 'Masukkan NIPD Anda',
-              prefixIcon: Icon(Icons.badge_outlined),
-              filled: true,
-              border: OutlineInputBorder(),
-            ),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, letterSpacing: 2),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _memuat ? null : _loginSiswa,
-            icon: _memuat
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login),
-            label: Text(_memuat ? 'Memeriksa...' : 'Masuk sebagai Siswa'),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Demo: 1234567890',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
+      );
+    })),
+  );
 }
